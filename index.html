@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FPSO Cost of Delay — Project Impact Estimator</title>
+<meta name="description" content="Interactive estimator showing the financial impact of FPSO project delay: deferred first-oil revenue, personnel burn, and financing carry." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#070b14; --bg2:#0c1322; --panel:rgba(18,27,46,.72); --panel-solid:#101a2e;
+    --line:rgba(255,255,255,.08); --txt:#e8eefc; --muted:#8a98b8; --faint:#5a6a8a;
+    --accent:#00e6a8; --accent2:#19b6ff; --warn:#ff7a45; --danger:#ff4d6d; --gold:#ffce4f;
+    --grad: linear-gradient(135deg,#00e6a8 0%, #19b6ff 100%);
+    --grad-warn: linear-gradient(135deg,#ff7a45 0%, #ff4d6d 100%);
+    --shadow: 0 20px 60px -20px rgba(0,0,0,.7);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--txt);
+    line-height:1.5;overflow-x:hidden;-webkit-font-smoothing:antialiased;
+  }
+  .bgfx{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+  .bgfx::before{content:"";position:absolute;width:900px;height:900px;left:-300px;top:-350px;
+    background:radial-gradient(circle, rgba(25,182,255,.16), transparent 60%);filter:blur(20px)}
+  .bgfx::after{content:"";position:absolute;width:1000px;height:1000px;right:-350px;bottom:-450px;
+    background:radial-gradient(circle, rgba(0,230,168,.14), transparent 60%);filter:blur(20px)}
+  .grid-overlay{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.35;
+    background-image:linear-gradient(rgba(255,255,255,.03) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.03) 1px,transparent 1px);
+    background-size:48px 48px;mask-image:radial-gradient(circle at 50% 30%,#000,transparent 80%)}
+  .wrap{position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:0 24px 80px}
+
+  /* ---- Top bar ---- */
+  header.top{display:flex;align-items:center;justify-content:space-between;padding:22px 0 10px;gap:16px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:13px}
+  .logo{width:42px;height:42px;border-radius:12px;background:var(--grad);display:grid;place-items:center;
+    box-shadow:0 8px 24px -6px rgba(0,230,168,.5);position:relative;overflow:hidden}
+  .logo svg{width:24px;height:24px}
+  .brand h1{font-family:'Space Grotesk';font-size:18px;font-weight:700;letter-spacing:.2px}
+  .brand .sub{font-size:11.5px;color:var(--muted);letter-spacing:1.6px;text-transform:uppercase;font-weight:500}
+  .pill{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);
+    background:var(--panel);border:1px solid var(--line);padding:8px 14px;border-radius:999px;backdrop-filter:blur(10px)}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+  .dot.live{background:var(--accent);box-shadow:0 0 0 0 rgba(0,230,168,.6);animation:pulse 2s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(0,230,168,.55)}70%{box-shadow:0 0 0 9px rgba(0,230,168,0)}100%{box-shadow:0 0 0 0 rgba(0,230,168,0)}}
+
+  /* ---- Hero ---- */
+  .hero{text-align:center;padding:38px 0 26px}
+  .eyebrow{font-size:12.5px;letter-spacing:3px;text-transform:uppercase;color:var(--accent2);font-weight:600;margin-bottom:14px}
+  .hero h2{font-family:'Space Grotesk';font-size:clamp(30px,5vw,52px);font-weight:700;line-height:1.05;letter-spacing:-.5px;margin-bottom:14px}
+  .hero h2 .gr{background:var(--grad);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+  .hero p{max-width:640px;margin:0 auto;color:var(--muted);font-size:16px}
+
+  /* ---- Headline cost ---- */
+  .headline{margin:30px auto 6px;max-width:880px;background:linear-gradient(180deg,rgba(255,77,109,.08),rgba(255,122,69,.04));
+    border:1px solid rgba(255,122,69,.28);border-radius:24px;padding:34px 28px;text-align:center;position:relative;overflow:hidden;box-shadow:var(--shadow)}
+  .headline::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% -20%,rgba(255,77,109,.18),transparent 60%)}
+  .headline .lbl{position:relative;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:var(--warn);font-weight:600}
+  .bignum{position:relative;font-family:'Space Grotesk';font-weight:700;font-size:clamp(46px,9vw,92px);line-height:1;margin:8px 0;
+    background:var(--grad-warn);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:-1.5px}
+  .headline .ctx{position:relative;color:var(--muted);font-size:15px}
+  .headline .ctx b{color:var(--txt);font-weight:600}
+
+  /* ---- Layout ---- */
+  .layout{display:grid;grid-template-columns:380px 1fr;gap:24px;margin-top:34px;align-items:start}
+  @media(max-width:1000px){.layout{grid-template-columns:1fr}}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:22px;backdrop-filter:blur(14px);box-shadow:var(--shadow)}
+  .card h3{font-family:'Space Grotesk';font-size:15px;font-weight:600;margin-bottom:4px;display:flex;align-items:center;gap:9px}
+  .card .hint{font-size:12px;color:var(--muted);margin-bottom:18px}
+  .ico{width:26px;height:26px;border-radius:8px;background:rgba(25,182,255,.14);display:grid;place-items:center;color:var(--accent2)}
+  .ico svg{width:15px;height:15px}
+
+  /* ---- Controls ---- */
+  .ctrl{margin-bottom:20px}
+  .ctrl:last-child{margin-bottom:0}
+  .ctrl .row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:9px}
+  .ctrl label{font-size:13.5px;color:var(--txt);font-weight:500}
+  .ctrl .val{font-family:'Space Grotesk';font-size:14px;font-weight:600;color:var(--accent)}
+  input[type=range]{-webkit-appearance:none;width:100%;height:6px;border-radius:6px;background:rgba(255,255,255,.1);outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;
+    background:var(--grad);cursor:pointer;border:3px solid #0a1120;box-shadow:0 2px 10px rgba(0,230,168,.5);transition:transform .12s}
+  input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.18)}
+  input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#00e6a8;cursor:pointer;border:3px solid #0a1120}
+  .numwrap{position:relative}
+  .numwrap .pre{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:14px;pointer-events:none}
+  input[type=number]{width:100%;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:11px;
+    color:var(--txt);font-family:'Space Grotesk';font-weight:600;font-size:15px;padding:11px 13px 11px 26px;outline:none;transition:border .15s}
+  input[type=number].nopre{padding-left:13px}
+  input[type=number]:focus{border-color:var(--accent2)}
+  input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none}
+
+  .oilbar{display:flex;align-items:center;gap:12px;background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:13px;padding:12px 14px;margin-bottom:14px}
+  .oilbar .price{font-family:'Space Grotesk';font-size:24px;font-weight:700}
+  .oilbar .meta{flex:1}
+  .oilbar .meta .t{font-size:12px;color:var(--muted)}
+  .oilbar .chg{font-size:12.5px;font-weight:600}
+  .up{color:var(--accent)} .down{color:var(--danger)}
+  .toggle{display:flex;background:rgba(0,0,0,.3);border-radius:10px;padding:3px;border:1px solid var(--line)}
+  .toggle button{flex:1;background:none;border:none;color:var(--muted);font-size:12.5px;font-weight:600;
+    padding:7px 10px;border-radius:8px;cursor:pointer;font-family:inherit;transition:.15s}
+  .toggle button.on{background:var(--grad);color:#04201a;box-shadow:0 3px 12px -3px rgba(0,230,168,.6)}
+  .benchwrap{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .bench{font-size:11.5px;color:var(--muted);background:rgba(255,255,255,.05);border:1px solid var(--line);
+    padding:5px 10px;border-radius:8px;cursor:pointer;transition:.15s;font-weight:500}
+  .bench:hover{border-color:var(--accent2);color:var(--txt)}
+
+  /* ---- KPI cards ---- */
+  .kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-bottom:22px}
+  @media(max-width:520px){.kpis{grid-template-columns:1fr}}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;position:relative;overflow:hidden;backdrop-filter:blur(12px)}
+  .kpi .bar{position:absolute;left:0;top:0;bottom:0;width:4px}
+  .kpi .k{font-size:12px;color:var(--muted);letter-spacing:.4px;display:flex;align-items:center;gap:7px;margin-bottom:10px}
+  .kpi .v{font-family:'Space Grotesk';font-size:27px;font-weight:700;letter-spacing:-.5px}
+  .kpi .s{font-size:11.5px;color:var(--faint);margin-top:5px}
+  .b-rev{background:var(--grad)} .b-ppl{background:linear-gradient(180deg,#ffce4f,#ff9f1c)}
+  .b-fin{background:linear-gradient(180deg,#19b6ff,#6a5cff)} .b-day{background:var(--grad-warn)}
+
+  .charts{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:760px){.charts{grid-template-columns:1fr}}
+  .chartcard{min-height:300px}
+  .chartcard.full{grid-column:1/-1}
+  .canvas-box{position:relative;height:260px;margin-top:6px}
+  .canvas-box.tall{height:300px}
+
+  .legendrow{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px}
+  .lg{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted)}
+  .lg .sw{width:11px;height:11px;border-radius:3px}
+
+  footer{text-align:center;margin-top:46px;color:var(--faint);font-size:12.5px;line-height:1.7}
+  footer .meth{max-width:760px;margin:0 auto 14px;color:var(--muted);font-size:12px;text-align:left;
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+  footer .meth b{color:var(--txt)}
+  footer code{background:rgba(255,255,255,.07);padding:1px 6px;border-radius:5px;font-size:11.5px;color:var(--accent)}
+  .reveal{opacity:0;transform:translateY(16px);transition:opacity .6s,transform .6s}
+  .reveal.in{opacity:1;transform:none}
+</style>
+</head>
+<body>
+<div class="bgfx"></div>
+<div class="grid-overlay"></div>
+<div class="wrap">
+
+  <header class="top">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M3 17c1.5 1 3 1 4.5 0s3-1 4.5 0 3 1 4.5 0 3-1 4.5 0" stroke="#04201a" stroke-width="2" stroke-linecap="round"/><path d="M12 3v8M8 6l4-3 4 3" stroke="#04201a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="13" r="1.6" fill="#04201a"/></svg>
+      </div>
+      <div>
+        <h1>FPSO Delay Impact</h1>
+        <div class="sub">Cost&nbsp;of&nbsp;Delay&nbsp;·&nbsp;Estimator</div>
+      </div>
+    </div>
+    <div class="pill"><span class="dot live" id="srcDot"></span><span id="srcLabel">Manual pricing</span></div>
+  </header>
+
+  <section class="hero">
+    <div class="eyebrow">Floating Production · Storage · Offloading</div>
+    <h2>Every day of delay has a <span class="gr">number</span>.</h2>
+    <p>Model how schedule slippage on an FPSO project erodes value — deferred first-oil revenue, personnel carry, and financing on idle Capex. Adjust the levers and watch the impact move in real time.</p>
+  </section>
+
+  <div class="headline reveal">
+    <div class="lbl">Total cost of delay</div>
+    <div class="bignum" id="hTotal">$0</div>
+    <div class="ctx">over a <b id="hDays">90-day</b> slip · roughly <b id="hPerDay">$0</b> burned every single day</div>
+  </div>
+
+  <div class="layout">
+    <!-- CONTROLS -->
+    <div class="card reveal" id="controls">
+      <h3><span class="ico"><svg viewBox="0 0 24 24" fill="none"><path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>Project levers</h3>
+      <div class="hint">All inputs are editable. Pull a slider or type a value.</div>
+
+      <!-- Oil price -->
+      <div class="ctrl">
+        <div class="row"><label>Oil price (Brent)</label><span class="val" id="oilValTag">$82.00 / bbl</span></div>
+        <div class="oilbar">
+          <div class="price" id="oilPrice">$82.00</div>
+          <div class="meta"><div class="t" id="oilSrc">Manual input</div><div class="chg" id="oilChg">— / bbl</div></div>
+        </div>
+        <div class="toggle">
+          <button id="btnManual" class="on">Manual</button>
+          <button id="btnLive">● Live price</button>
+        </div>
+        <input type="range" id="oilRange" min="20" max="150" step="0.5" value="82" style="margin-top:14px" />
+        <div class="benchwrap">
+          <span class="bench" data-oil="65">Bear · $65</span>
+          <span class="bench" data-oil="82">Base · $82</span>
+          <span class="bench" data-oil="100">Bull · $100</span>
+          <span class="bench" data-oil="120">Spike · $120</span>
+        </div>
+      </div>
+
+      <!-- Delay -->
+      <div class="ctrl">
+        <div class="row"><label>Schedule delay</label><span class="val" id="delayTag">90 days</span></div>
+        <input type="range" id="delayRange" min="7" max="730" step="1" value="90" />
+      </div>
+
+      <!-- Capex -->
+      <div class="ctrl">
+        <div class="row"><label>Project Capex</label><span class="val" id="capexTag">$4.5 B</span></div>
+        <input type="range" id="capexRange" min="500" max="15000" step="50" value="4500" />
+        <div class="numwrap" style="margin-top:10px"><span class="pre">$</span><input type="number" id="capexNum" value="4500" /></div>
+        <div class="hint" style="margin:6px 0 0">Value in $ millions (USD).</div>
+      </div>
+
+      <!-- Production -->
+      <div class="ctrl">
+        <div class="row"><label>Plateau production</label><span class="val" id="prodTag">150,000 bopd</span></div>
+        <input type="range" id="prodRange" min="10000" max="350000" step="5000" value="150000" />
+      </div>
+
+      <!-- Headcount -->
+      <div class="ctrl">
+        <div class="row"><label>Personnel on project (POB + onshore)</label><span class="val" id="popTag">320 pax</span></div>
+        <input type="range" id="popRange" min="20" max="2000" step="10" value="320" />
+      </div>
+
+      <!-- Day rate -->
+      <div class="ctrl">
+        <div class="row"><label>Blended rate per person / day</label><span class="val" id="rateTag">$1,650</span></div>
+        <input type="range" id="rateRange" min="300" max="6000" step="50" value="1650" />
+      </div>
+
+      <!-- Field life -->
+      <div class="ctrl">
+        <div class="row"><label>Remaining field life</label><span class="val" id="lifeTag">12 yrs</span></div>
+        <input type="range" id="lifeRange" min="3" max="25" step="1" value="12" />
+      </div>
+
+      <!-- Financing -->
+      <div class="ctrl">
+        <div class="row"><label>Cost of capital (annual)</label><span class="val" id="finTag">8.0%</span></div>
+        <input type="range" id="finRange" min="0" max="20" step="0.5" value="8" />
+      </div>
+    </div>
+
+    <!-- OUTPUTS -->
+    <div>
+      <div class="kpis">
+        <div class="kpi reveal"><div class="bar b-rev"></div><div class="k">Deferred first-oil revenue</div><div class="v" id="kRev">$0</div><div class="s" id="kRevSub">NPV of production pushed right</div></div>
+        <div class="kpi reveal"><div class="bar b-ppl"></div><div class="k">Personnel carry</div><div class="v" id="kPpl">$0</div><div class="s" id="kPplSub">Spread / day-rates during slip</div></div>
+        <div class="kpi reveal"><div class="bar b-fin"></div><div class="k">Financing on idle Capex</div><div class="v" id="kFin">$0</div><div class="s" id="kFinSub">Interest carry, no production</div></div>
+        <div class="kpi reveal"><div class="bar b-day"></div><div class="k">Daily burn rate</div><div class="v" id="kDay">$0</div><div class="s">Value destroyed per day of slip</div></div>
+      </div>
+
+      <div class="charts">
+        <div class="card chartcard reveal">
+          <h3><span class="ico"><svg viewBox="0 0 24 24" fill="none"><path d="M3 3v18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M7 14l3-4 3 3 5-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Cumulative cost of delay</h3>
+          <div class="hint">How the loss compounds day by day across the slip.</div>
+          <div class="canvas-box"><canvas id="lineChart"></canvas></div>
+        </div>
+
+        <div class="card chartcard reveal">
+          <h3><span class="ico"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2a10 10 0 100 20 10 10 0 000-20z" stroke="currentColor" stroke-width="2"/><path d="M12 12l7-3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>Where the money goes</h3>
+          <div class="hint">Composition of the total delay cost.</div>
+          <div class="canvas-box"><canvas id="doughnut"></canvas></div>
+          <div class="legendrow" id="dLegend"></div>
+        </div>
+
+        <div class="card chartcard full reveal">
+          <h3><span class="ico"><svg viewBox="0 0 24 24" fill="none"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>Scenario ladder — what each slip costs</h3>
+          <div class="hint">Total cost of delay at common schedule-slip milestones, at the current oil price &amp; project parameters.</div>
+          <div class="canvas-box tall"><canvas id="barChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div class="meth reveal">
+      <b>How it's modelled.</b> Cost of delay = <b>deferred first-oil revenue (NPV)</b> + <b>personnel carry</b> + <b>financing on idle Capex</b>.
+      Deferred revenue is the NPV erosion from sliding the whole remaining production stream right by the slip: <code>NPV_stream × (1 − (1+coc)^(−delay/365))</code>, where the stream is a level annuity of <code>prod × price × 365</code> over the field life.
+      Personnel carry = <code>pax × day-rate × delay</code>. Financing carry = <code>Capex × coc × delay/365</code>.
+      Figures are indicative, for decision-framing and presentation — not an investment-grade economic model. Live price via public market feed; falls back to manual if unavailable.
+    </div>
+    <div>FPSO Delay Impact Estimator · built for rapid what-if framing · <span id="stamp"></span></div>
+  </footer>
+
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmtUSD = (n) => {
+  const a = Math.abs(n);
+  if (a >= 1e9) return '$' + (n/1e9).toFixed(2) + 'B';
+  if (a >= 1e6) return '$' + (n/1e6).toFixed(1) + 'M';
+  if (a >= 1e3) return '$' + (n/1e3).toFixed(0) + 'K';
+  return '$' + Math.round(n).toLocaleString();
+};
+const fmtFull = n => '$' + Math.round(n).toLocaleString();
+
+const state = {
+  oil: 82, delay: 90, capex: 4500 /*$M*/, prod: 150000, pop: 320, rate: 1650, life: 12, coc: 8, live:false
+};
+
+/* ---------- core model ----------
+   Deferred first-oil revenue = NPV erosion from sliding the entire remaining
+   production stream right by the slip. Shifting an annuity right by Δ multiplies
+   its NPV by (1+r)^(-Δ/yr), so the realised loss = NPV_stream · (1 − (1+r)^(-Δ/365)).
+   Personnel carry = pax · day-rate · slip. Financing carry = Capex · coc · slip/365.   */
+function compute(s, delayDays){
+  const d = delayDays ?? s.delay;
+  const capex = s.capex * 1e6;
+  const r = s.coc/100;
+  const cocDaily = r/365;
+  const grossRevPerDay = s.prod * s.oil;          // production value at risk, $/day
+  const gAnnual = grossRevPerDay * 365;
+  // NPV of the remaining production stream (level annuity over field life)
+  const annuity = r > 0 ? (1 - Math.pow(1+r, -s.life))/r : s.life;
+  const npvStream = gAnnual * annuity;
+  // value lost by deferring that whole stream by d days
+  const deferred = npvStream * (1 - Math.pow(1+r, -d/365));
+  const personnel = s.pop * s.rate * d;
+  const financing = capex * cocDaily * d;
+  const total = deferred + personnel + financing;
+  return { deferred, personnel, financing, total, grossRevPerDay };
+}
+
+/* ---------- animated counters ---------- */
+const counters = new Map();
+function animateTo(el, target, fmt){
+  const start = counters.get(el) ?? 0;
+  counters.set(el, target);
+  const t0 = performance.now(), dur = 520;
+  function step(t){
+    const k = Math.min(1,(t-t0)/dur);
+    const e = 1-Math.pow(1-k,3);
+    el.textContent = fmt(start + (target-start)*e);
+    if(k<1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+/* ---------- charts ---------- */
+Chart.defaults.color = '#8a98b8';
+Chart.defaults.font.family = "'Inter', sans-serif";
+Chart.defaults.font.size = 11.5;
+
+let lineChart, doughnut, barChart;
+function gradient(ctx, area, c1, c2){
+  const g = ctx.createLinearGradient(0, area.top, 0, area.bottom);
+  g.addColorStop(0, c1); g.addColorStop(1, c2); return g;
+}
+
+function buildCharts(){
+  const lc = $('lineChart').getContext('2d');
+  lineChart = new Chart(lc, {
+    type:'line',
+    data:{ labels:[], datasets:[{ label:'Cumulative cost', data:[], borderColor:'#ff7a45', borderWidth:2.5,
+      fill:true, tension:.35, pointRadius:0,
+      backgroundColor:(c)=>{const{ctx,chartArea}=c.chart; if(!chartArea)return; return gradient(ctx,chartArea,'rgba(255,77,109,.35)','rgba(255,122,69,0)');} }]},
+    options:{ responsive:true,maintainAspectRatio:false, plugins:{legend:{display:false},
+      tooltip:{callbacks:{label:c=>'  '+fmtFull(c.parsed.y),title:c=>'Day '+c[0].label}}},
+      scales:{ x:{grid:{display:false},ticks:{maxTicksLimit:7}}, y:{grid:{color:'rgba(255,255,255,.05)'},ticks:{callback:v=>fmtUSD(v)}} } }
+  });
+
+  const dc = $('doughnut').getContext('2d');
+  doughnut = new Chart(dc, {
+    type:'doughnut',
+    data:{ labels:['Deferred revenue','Personnel carry','Financing'], datasets:[{ data:[1,1,1],
+      backgroundColor:['#00e6a8','#ffce4f','#19b6ff'], borderColor:'#0c1322', borderWidth:3, hoverOffset:8 }]},
+    options:{ responsive:true,maintainAspectRatio:false,cutout:'66%',
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>'  '+c.label+': '+fmtFull(c.parsed)}}} }
+  });
+  const colors=['#00e6a8','#ffce4f','#19b6ff'];
+  $('dLegend').innerHTML = doughnut.data.labels.map((l,i)=>`<span class="lg"><span class="sw" style="background:${colors[i]}"></span>${l}</span>`).join('');
+
+  const bc = $('barChart').getContext('2d');
+  barChart = new Chart(bc, {
+    type:'bar',
+    data:{ labels:['30 d','90 d','180 d','1 yr','18 mo','2 yr'], datasets:[{ label:'Cost of delay', data:[],
+      borderRadius:8, borderSkipped:false,
+      backgroundColor:(c)=>{const{ctx,chartArea}=c.chart; if(!chartArea)return'#19b6ff'; return gradient(ctx,chartArea,'#19b6ff','rgba(0,230,168,.55)');} }]},
+    options:{ responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},
+      tooltip:{callbacks:{label:c=>'  '+fmtFull(c.parsed.y)}}},
+      scales:{x:{grid:{display:false}},y:{grid:{color:'rgba(255,255,255,.05)'},ticks:{callback:v=>fmtUSD(v)}}} }
+  });
+}
+
+/* ---------- render ---------- */
+function render(){
+  const r = compute(state);
+  animateTo($('hTotal'), r.total, fmtUSD);
+  animateTo($('hPerDay'), r.total/state.delay, fmtUSD);
+  $('hDays').textContent = state.delay + '-day';
+
+  animateTo($('kRev'), r.deferred, fmtUSD);
+  animateTo($('kPpl'), r.personnel, fmtUSD);
+  animateTo($('kFin'), r.financing, fmtUSD);
+  animateTo($('kDay'), r.total/state.delay, fmtUSD);
+  $('kRevSub').textContent = fmtUSD(r.grossRevPerDay) + '/day production at risk';
+  $('kPplSub').textContent = state.pop.toLocaleString() + ' pax · ' + fmtFull(state.rate) + '/day';
+  $('kFinSub').textContent = state.coc.toFixed(1) + '% on ' + fmtUSD(state.capex*1e6) + ' Capex';
+
+  // line: cumulative over delay
+  const steps = 24, labels=[], data=[];
+  for(let i=1;i<=steps;i++){ const dd=Math.round(state.delay*i/steps); labels.push(dd); data.push(compute(state,dd).total); }
+  lineChart.data.labels=labels; lineChart.data.datasets[0].data=data; lineChart.update('none');
+
+  // doughnut
+  doughnut.data.datasets[0].data=[r.deferred,r.personnel,r.financing]; doughnut.update('none');
+
+  // bar scenarios
+  const ladder=[30,90,180,365,547,730].map(d=>compute(state,d).total);
+  barChart.data.datasets[0].data=ladder; barChart.update('none');
+}
+
+/* ---------- bindings ---------- */
+function bindRange(id, key, fmtTag, extra){
+  const el=$(id); el.addEventListener('input',()=>{ state[key]=parseFloat(el.value); if(extra)extra(); $(fmtTag.tag).textContent=fmtTag.f(state[key]); render(); });
+}
+function setOil(v, fromLive){
+  state.oil=v; $('oilRange').value=v;
+  $('oilPrice').textContent='$'+v.toFixed(2);
+  $('oilValTag').textContent='$'+v.toFixed(2)+' / bbl';
+  if(!fromLive){ $('oilSrc').textContent='Manual input'; $('oilChg').textContent='— / bbl'; }
+  render();
+}
+
+window.addEventListener('DOMContentLoaded',()=>{
+  buildCharts();
+  $('stamp').textContent='session '+new Date().toISOString().slice(0,10);
+
+  $('oilRange').addEventListener('input',e=>{ setMode(false); setOil(parseFloat(e.target.value),false); });
+  document.querySelectorAll('.bench').forEach(b=>b.addEventListener('click',()=>{ setMode(false); setOil(parseFloat(b.dataset.oil),false); }));
+
+  bindRange('delayRange','delay',{tag:'delayTag',f:v=>v+' days'});
+  bindRange('prodRange','prod',{tag:'prodTag',f:v=>v.toLocaleString()+' bopd'});
+  bindRange('popRange','pop',{tag:'popTag',f:v=>v.toLocaleString()+' pax'});
+  bindRange('rateRange','rate',{tag:'rateTag',f:v=>'$'+v.toLocaleString()});
+  bindRange('lifeRange','life',{tag:'lifeTag',f:v=>v+' yrs'});
+  bindRange('finRange','coc',{tag:'finTag',f:v=>v.toFixed(1)+'%'});
+
+  // capex slider <-> number sync
+  const cr=$('capexRange'), cn=$('capexNum');
+  const setCapex=v=>{ state.capex=v; cr.value=v; cn.value=v; $('capexTag').textContent=(v/1000).toFixed(v>=1000?1:2)+' B'; render(); };
+  cr.addEventListener('input',()=>setCapex(parseFloat(cr.value)));
+  cn.addEventListener('input',()=>{ let v=parseFloat(cn.value)||0; state.capex=v; cr.value=Math.min(15000,Math.max(500,v)); $('capexTag').textContent=(v/1000).toFixed(v>=1000?1:2)+' B'; render(); });
+
+  // live toggle
+  $('btnManual').addEventListener('click',()=>{ setMode(false); setOil(state.oil,false); });
+  $('btnLive').addEventListener('click',()=>{ setMode(true); fetchLive(); });
+
+  render();
+  // reveal-on-scroll
+  const io=new IntersectionObserver(es=>es.forEach(e=>e.isIntersecting&&e.target.classList.add('in')),{threshold:.12});
+  document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+});
+
+function setMode(live){
+  state.live=live;
+  $('btnLive').classList.toggle('on',live);
+  $('btnManual').classList.toggle('on',!live);
+  $('srcDot').classList.toggle('live',live);
+  $('srcLabel').textContent = live ? 'Live market feed' : 'Manual pricing';
+}
+
+/* ---------- live price ---------- */
+async function fetchLive(){
+  $('oilSrc').textContent='Fetching live Brent…';
+  $('oilChg').textContent='…';
+  const proxy='https://api.allorigins.win/raw?url=';
+  const yurl=encodeURIComponent('https://query1.finance.yahoo.com/v8/finance/chart/BZ=F');
+  try{
+    const res=await fetch(proxy+yurl,{cache:'no-store'});
+    if(!res.ok) throw new Error('http '+res.status);
+    const j=await res.json();
+    const meta=j?.chart?.result?.[0]?.meta;
+    const price=meta?.regularMarketPrice;
+    const prev=meta?.chartPreviousClose ?? meta?.previousClose;
+    if(!price) throw new Error('no price');
+    const chg=prev?price-prev:0, pct=prev?(chg/prev*100):0;
+    setOil(Math.round(price*100)/100,true);
+    $('oilSrc').textContent='Live · Brent (BZ=F) · '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+    $('oilChg').innerHTML=`<span class="${chg>=0?'up':'down'}">${chg>=0?'▲':'▼'} $${Math.abs(chg).toFixed(2)} (${pct.toFixed(2)}%)</span>`;
+  }catch(err){
+    $('oilSrc').textContent='Live feed unavailable — using manual';
+    $('oilChg').textContent='—';
+    setMode(false);
+  }
+}
+</script>
+</body>
+</html>
